@@ -3,4 +3,7 @@
   <component name="com.github.l34130.mise.settings.MiseProjectSettings">
     <option name="useMiseInAllCommandLines" value="true" />
   </component>
+  <component name="com.github.l34130.mise.toolwindow.MiseToolWindowState">
+    <option name="envInitialized" value="true" />
+  </component>
 </project>
