@@ -9,7 +9,7 @@ starts everything: database, API and both dev servers.
 
 | Part      | Stack                                                                    |
 | --------- | ------------------------------------------------------------------------ |
-| Backend   | .NET 10, ASP.NET Core Minimal APIs, EF Core, PostgreSQL                  |
+| Backend   | .NET 11, ASP.NET Core Minimal APIs, EF Core, PostgreSQL                  |
 | Frontend  | React 19, Vite 8, Mantine, TanStack Query, TypeScript                    |
 | Local run | .NET Aspire (PostgreSQL in a container, dashboard with logs and traces)  |
 | Toolchain | mise (installs the .NET SDK, Node 26 and pnpm in the pinned versions)    |

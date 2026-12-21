@@ -69,7 +69,10 @@ mise installs the toolchain. Every version is written down once:
   `Employees.*`. Data from another context is joined in the application layer, never in SQL. The
   two own separate databases, so there is no foreign key and no join across them.
 - Business failures are values, not exceptions: return `Result` / `Result<T>` carrying an
-  `Error`. `ToHttpResult()` maps `Validation` → 400, `NotFound` → 404, `Conflict` → 409.
+  `Error`, created with `Error.Validation(...)`, `Error.NotFound(...)` or `Error.Conflict(...)`.
+  `ToHttpResult()` maps `ValidationError` → 400, `NotFoundError` → 404, `ConflictError` → 409.
+  `Error` is a closed hierarchy: never add a fallback arm to a `switch` over it, a new kind is
+  meant to fail the build until it is handled.
 - Handlers, repositories and queries are `internal`. Tests reach them through
   `InternalsVisibleTo`. Do not widen a type to public just to test it.
 - Every state change of an aggregate raises a domain event in the same method, `Raise(...)` with a

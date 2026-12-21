@@ -13,7 +13,7 @@
   <!-- Settings shared by every .NET project in this repository. -->
   <PropertyGroup>
 
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <LangVersion>latest</LangVersion>
 
     <Nullable>enable</Nullable>

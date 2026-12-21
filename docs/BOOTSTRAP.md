@@ -108,10 +108,10 @@ the repository exists it declares them itself, in the files described under
 nothing.
 
 ```bash
-mise use -g dotnet@10 node@26 pnpm@12
+mise use -g dotnet@11 node@26 pnpm@12
 ```
 
-.NET 10 is the SDK the solution targets. Node 26 is the release line that becomes LTS in October
+.NET 11 is the SDK the solution targets. Node 26 is the release line that becomes LTS in October
 2026 and is supported until April 2029; Vite 8 needs at least 22.12, and the Oxc tools ship native
 binaries for the same range. pnpm 12 is the package manager of the frontend workspace. Verify:
 
@@ -444,7 +444,7 @@ Create an empty Solution with an IDE like Rider, or with the CLI:
 dotnet new sln --name AbsenceManagement
 ```
 
-Make sure the Solution file is created in the `.slnx` format. The .NET 10 SDK uses `slnx` by
+Make sure the Solution file is created in the `.slnx` format. Since .NET 10 the SDK uses `slnx` by
 default, so `AbsenceManagement.slnx` is created without further options. When creating the solution
 from an IDE, or with an older SDK, select the format explicitly:
 
@@ -460,7 +460,7 @@ Add a `global.json` file to pin the SDK version, so that every developer and the
 the same SDK:
 
 ```bash
-dotnet new globaljson --sdk-version 10.0.401 --roll-forward latestPatch
+dotnet new globaljson --sdk-version 11.0.101 --roll-forward latestPatch
 ```
 
 This creates the file in the repository root with its `sdk` part; the `test` part is added by hand,
@@ -470,7 +470,7 @@ see below:
 {
   "sdk": {
     "rollForward": "latestPatch",
-    "version": "10.0.401"
+    "version": "11.0.101"
   },
   "test": {
     "runner": "Microsoft.Testing.Platform"
@@ -485,10 +485,9 @@ The file has two readers, and that is what decides its values. mise installs the
 .NET then selects an SDK among the installed ones:
 
 - **The version is the SDK the repository is built with**, exact and complete. mise reads
-  `sdk.version` verbatim, so it has to be a real SDK version: one of the feature bands `10.0.100`,
-  `10.0.200`, `10.0.300` and `10.0.400`, or one of their patches such as `10.0.401`. `10.0` and
-  `10.0.0` are none of them. Raising this line and running `mise install` is how the repository
-  moves to a newer SDK.
+  `sdk.version` verbatim, so it has to be a real SDK version: a feature band such as `11.0.100`, or
+  one of its patches such as `11.0.101`. `11.0` and `11.0.0` are neither. Raising this line and
+  running `mise install` is how the repository moves to a newer SDK.
 - **`rollForward` is `latestPatch`, not `latestFeature`.** It only governs what .NET does with the
   SDKs that are installed, and the wider policies select the *highest* match rather than the
   version named here. Under mise that would reach into a `DOTNET_ROOT` shared with every other
@@ -497,7 +496,7 @@ The file has two readers, and that is what decides its values. mise installs the
   version.
 
 The `test` part is for `dotnet test`. xUnit v3 test projects are executables on Microsoft Testing
-Platform, and since xUnit v3 4.0 the .NET 10 SDK refuses to run them through the classic VSTest
+Platform, and since xUnit v3 4.0 the .NET SDK refuses to run them through the classic VSTest
 mode of `dotnet test`. `"runner": "Microsoft.Testing.Platform"` switches the command to the
 platform's own mode for the whole repository, which is also why the test projects reference no
 VSTest package, see [Tests](#tests). The command line differs from VSTest's: `--project` names a
@@ -527,7 +526,7 @@ hand, so that the resulting file looks as follows:
 
   <!-- Settings shared by every .NET project in this repository. -->
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <LangVersion>latest</LangVersion>
 
     <Nullable>enable</Nullable>
@@ -666,7 +665,7 @@ configuration is at the root too.
 Install the tools into the manifest:
 
 ```bash
-dotnet tool install dotnet-ef --version 10.0.12
+dotnet tool install dotnet-ef --version 11.0.1
 ```
 
 `dotnet-ef` is the Entity Framework Core CLI, used to create and apply the database migrations. The
@@ -734,11 +733,10 @@ dotnet add src/Common/Common.Infrastructure reference src/Common/Common.Applicat
 dotnet add src/Common/Common.Api reference src/Common/Common.Application
 ```
 
-Packages:
-
-```bash
-dotnet add src/Common/Common.Application package Microsoft.Extensions.DependencyInjection.Abstractions
-```
+Packages. `Common.Application` needs none: it registers the handlers with
+`Microsoft.Extensions.DependencyInjection.Abstractions`, and since .NET 11 that assembly is part of
+the shared framework every project references anyway. A `PackageReference` to it fails the restore
+with `NU1510`.
 
 ```bash
 dotnet add src/Common/Common.Infrastructure package Microsoft.EntityFrameworkCore
@@ -1067,7 +1065,7 @@ stay for what really is exceptional.
 | `Primitives/Entity.cs`        | Base class for objects with an id. Equality by type and `Id`                           |
 | `Primitives/AggregateRoot.cs` | The entry point of an aggregate: what a repository loads, and what raises domain events |
 | `Primitives/IDomainEvent.cs`  | Marks a domain event: something that happened to an aggregate, as an immutable record  |
-| `Results/Error.cs`            | A business error as a value (`Code`, `Message`, `Type`) instead of an exception        |
+| `Results/Error.cs`            | A business error as a value (`Code`, `Message`) instead of an exception, its kind is its type |
 | `Results/Result.cs`           | The outcome of an operation that can fail, with and without a return value             |
 
 #### Common.Application
@@ -1161,11 +1159,15 @@ The endpoints hold no logic. Each one resolves the handler of its use case, hand
 and turns the `Result` into a response with `ToHttpResult()` from `Common.Api`, a success becomes
 `200`, `201` or `204`, an `Error` becomes problem details with the matching status code:
 
-| `ErrorType`  | Status                      |
-| ------------ | --------------------------- |
-| `Validation` | `400 Bad Request`           |
-| `NotFound`   | `404 Not Found`             |
-| `Conflict`   | `409 Conflict`              |
+| `Error`           | Status            |
+| ----------------- | ----------------- |
+| `ValidationError` | `400 Bad Request` |
+| `NotFoundError`   | `404 Not Found`   |
+| `ConflictError`   | `409 Conflict`    |
+
+`Error` is a closed hierarchy (`closed record`, C# 15), so these three are all the kinds there are
+and the mapping is a `switch` without a fallback: a fourth kind does not build until it has a
+status of its own.
 
 | Route                        | Use case             | Success            |
 | ---------------------------- | -------------------- | ------------------ |

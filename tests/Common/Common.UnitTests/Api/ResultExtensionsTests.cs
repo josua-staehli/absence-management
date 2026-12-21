@@ -23,15 +23,15 @@ public class ResultExtensionsTests
         Error.Conflict("Tests.Conflict", "That collides with something else.");
 
     /// <summary>
-    ///     The three error types and the responses they become. This is the whole reason
-    ///     <see cref="ErrorType" /> exists: an outer layer maps the classification, not the code.
+    ///     The three kinds of error and the responses they become. This is the whole reason
+    ///     <see cref="Error" /> is a closed hierarchy: an outer layer maps the kind, not the code.
     /// </summary>
     [Theory]
-    [InlineData(ErrorType.Validation, StatusCodes.Status400BadRequest, "Invalid request")]
-    [InlineData(ErrorType.NotFound, StatusCodes.Status404NotFound, "Not found")]
-    [InlineData(ErrorType.Conflict, StatusCodes.Status409Conflict, "Conflict")]
+    [InlineData(typeof(ValidationError), StatusCodes.Status400BadRequest, "Invalid request")]
+    [InlineData(typeof(NotFoundError), StatusCodes.Status404NotFound, "Not found")]
+    [InlineData(typeof(ConflictError), StatusCodes.Status409Conflict, "Conflict")]
     public void An_error_becomes_the_status_and_the_title_of_its_type(
-        ErrorType type,
+        Type type,
         int expectedStatusCode,
         string expectedTitle)
     {
@@ -124,16 +124,11 @@ public class ResultExtensionsTests
         Assert.Same(chosen, response);
     }
 
-    private static Error ErrorOfType(ErrorType type)
+    private static Error ErrorOfType(Type type)
     {
-        return type switch
-        {
-            ErrorType.Validation => ValidationError,
-            ErrorType.NotFound => NotFoundError,
-            ErrorType.Conflict => ConflictError,
-            _ => throw new ArgumentOutOfRangeException(nameof(type), type,
-                "Every error type needs a mapping of its own.")
-        };
+        Error[] errors = [ValidationError, NotFoundError, ConflictError];
+
+        return errors.Single(error => error.GetType() == type);
     }
 
     /// <summary>Stands in for whatever response an endpoint hands to <c>ToHttpResult</c>.</summary>

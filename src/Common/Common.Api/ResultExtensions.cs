@@ -43,20 +43,19 @@ public static class ResultExtensions
 
     private static IResult Problem(Error error)
     {
+        // No fallback arm: Error is a closed hierarchy, so the compiler knows these are all the
+        // kinds there are, and a new one does not build until it has a status of its own.
+        var (title, statusCode) = error switch
+        {
+            ValidationError => ("Invalid request", StatusCodes.Status400BadRequest),
+            NotFoundError => ("Not found", StatusCodes.Status404NotFound),
+            ConflictError => ("Conflict", StatusCodes.Status409Conflict)
+        };
+
         return Results.Problem(
-            title: error.Type switch
-            {
-                ErrorType.NotFound => "Not found",
-                ErrorType.Conflict => "Conflict",
-                _ => "Invalid request"
-            },
+            title: title,
             detail: error.Message,
-            statusCode: error.Type switch
-            {
-                ErrorType.NotFound => StatusCodes.Status404NotFound,
-                ErrorType.Conflict => StatusCodes.Status409Conflict,
-                _ => StatusCodes.Status400BadRequest
-            },
+            statusCode: statusCode,
             extensions: new Dictionary<string, object?> { ["code"] = error.Code });
     }
 }

@@ -354,10 +354,10 @@ that has to go.
 ## Update .NET
 
 The SDK version lives in `global.json` only, and mise installs exactly that version. A patch or
-feature-band update within .NET 10 is therefore one edit, for example:
+feature-band update within .NET 11 is therefore one edit, for example:
 
 ```json
-{ "sdk": { "rollForward": "latestPatch", "version": "10.0.402" } }
+{ "sdk": { "rollForward": "latestPatch", "version": "11.0.102" } }
 ```
 
 ```bash
@@ -365,7 +365,7 @@ mise install   # Installs the new SDK and records it in mise.lock
 ```
 
 The version has to be a published, complete SDK version, see the
-[.NET 10 downloads](https://dotnet.microsoft.com/download/dotnet/10.0). mise ignores `rollForward`,
+[.NET 11 downloads](https://dotnet.microsoft.com/download/dotnet/11.0). mise ignores `rollForward`,
 .NET applies it: `latestPatch` also accepts a higher patch of the same feature band, if one is
 installed, for example by another project that uses mise. `disable` would insist on the exact
 version.
