@@ -147,19 +147,19 @@ dotnet new list aspire
 If the list is empty, install them:
 
 ```bash
-dotnet new install Aspire.ProjectTemplates::13.6.1
+dotnet new install Aspire.ProjectTemplates::17.0.2
 ```
 
-The version pins the templates to the Aspire version used below (`Aspire.AppHost.Sdk` and the
-`Aspire.Hosting.*` packages), so the generated projects match the packages. Leave off the `::version`
-to get the newest one, and then use that version consistently in the steps below.
+The version pins the templates to the Aspire version used below (the `Aspire.Hosting.*` packages),
+so the generated projects match the packages. Leave off the `::version` to get the newest one, and
+then use that version consistently in the steps below.
 
 Optionally, the [Aspire CLI](https://learn.microsoft.com/dotnet/aspire/cli/overview) adds the
 `aspire` command, which finds the AppHost through `aspire.config.json` instead of needing the project
 path:
 
 ```bash
-dotnet tool install --global Aspire.Cli --version 13.6.1
+dotnet tool install --global Aspire.Cli --version 17.0.2
 ```
 
 Everything in [Aspire configuration](#aspire-configuration) also works without it, with
@@ -1935,12 +1935,11 @@ dotnet sln AbsenceManagement.slnx add aspire/AbsenceManagement.AppHost
 ```
 
 ```bash
-dotnet add aspire/AbsenceManagement.AppHost reference src/Hosts/AbsenceManagement.Api
-```
-
-```bash
 dotnet add aspire/AbsenceManagement.AppHost package Aspire.Hosting.PostgreSQL
 ```
+
+There is no project reference to the API. Since Aspire 17 the AppHost is an ordinary
+`Microsoft.NET.Sdk` project and names the projects it starts by path, see `AddDotnetProject` below.
 
 The template writes six files: `AppHost.cs`, the `.csproj`, `Properties/launchSettings.json`,
 `appsettings.json`, `appsettings.Development.json` and an `aspire.config.json`. Two of them are not
@@ -1953,61 +1952,46 @@ kept as they are:
 
 In the `.csproj`, `<TargetFramework>`, `<Nullable>` and `<ImplicitUsings>` come from the
 `Directory.Build.props` and are deleted, and the generated GUID in `<UserSecretsId>` is replaced with
-a readable name. The result:
+a readable name. The template writes its two packages with a `Version`, which central package
+management refuses (`NU1008`), so the versions move to the `Directory.Packages.props`. The result:
 
 ```xml
-<Project Sdk="Aspire.AppHost.Sdk/13.6.1">
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The API is not referenced here. AppHost.cs names it by path (AddDotnetProject), and Aspire
+    builds it before starting it. A ProjectReference would put the API's assembly into the AppHost.
+  -->
+  <ItemGroup>
+    <PackageReference Include="Aspire.Hosting.AppHost" />
+    <PackageReference Include="Aspire.Hosting.Dotnet" />
+    <PackageReference Include="Aspire.Hosting.PostgreSQL" />
+  </ItemGroup>
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <UserSecretsId>absence-management-apphost</UserSecretsId>
   </PropertyGroup>
 
-  <ItemGroup>
-    <!-- The AppHost only needs the host project; the bounded contexts come with it. -->
-    <ProjectReference Include="..\..\src\Hosts\AbsenceManagement.Api\AbsenceManagement.Api.csproj"/>
-  </ItemGroup>
-
-  <ItemGroup>
-    <PackageReference Include="Aspire.Hosting.PostgreSQL"/>
-  </ItemGroup>
-
-  <!--
-    Aspire warns (ASPIRE010) when the AppHost does not use the Aspire CLI bundle. Using it
-    would mean the orchestrator and the dashboard come from a globally installed `aspire` CLI
-    instead of from NuGet, which would turn that CLI into a prerequisite for building this
-    repository.
-  -->
-  <PropertyGroup>
-    <NoWarn>$(NoWarn);ASPIRE010</NoWarn>
-  </PropertyGroup>
-
 </Project>
 ```
 
-ASPIRE010 comes from an MSBuild target rather than the compiler, so `TreatWarningsAsErrors` does not
-turn it into an error - but without the `NoWarn`, every build of the solution would report the same
-warning, and a warning that is always there hides the one that is new.
-
-The version of the `Aspire.AppHost.Sdk` has to match the `Aspire.Hosting.*` packages, so both stay
-on the same Aspire version:
+`Aspire.Hosting.AppHost` is the orchestrator and the dashboard, `Aspire.Hosting.Dotnet` is what
+starts a .NET project as a resource. Up to Aspire 13 both came with a project SDK of their own,
+`Aspire.AppHost.Sdk`, which Aspire 17 deprecates (`ASPIRE012`). All `Aspire.Hosting.*` packages
+stay on the same Aspire version:
 
 ```xml
 <ItemGroup Label="Aspire (orchestration for local development)">
-  <PackageVersion Include="Aspire.Hosting.PostgreSQL" Version="13.6.1" />
+  <PackageVersion Include="Aspire.Hosting.AppHost" Version="17.0.2" />
+  <PackageVersion Include="Aspire.Hosting.Dotnet" Version="17.0.2" />
+  <PackageVersion Include="Aspire.Hosting.PostgreSQL" Version="17.0.2" />
 </ItemGroup>
 ```
-
-The project reference does two things: it lets the AppHost start the API, and the Aspire SDK
-generates a type for every referenced project in the `Projects` namespace, the project name with
-dots replaced by underscores, so `AbsenceManagement.Api` becomes `Projects.AbsenceManagement_Api`.
-That type is how `AppHost.cs` names the project without a path or a string.
 
 `AppHost.cs` — the template generates an empty builder, the resources are added by hand:
 
 ```csharp
-using Projects;
-
 var builder = DistributedApplication.CreateBuilder(args);
 
 // PostgreSQL runs as a container. The data volume and the persistent lifetime keep the data
@@ -2024,7 +2008,10 @@ var postgres = builder.AddPostgres("postgres")
 var employeeDatabase = postgres.AddDatabase("employeedb");
 var absenceDatabase = postgres.AddDatabase("absencedb");
 
-builder.AddProject<AbsenceManagement_Api>("api")
+// The API is named by its path, relative to this project's folder. Aspire builds it before it
+// starts it.
+builder
+    .AddDotnetProject("api", "../../src/Hosts/AbsenceManagement.Api/AbsenceManagement.Api.csproj")
     .WithReference(employeeDatabase)
     .WithReference(absenceDatabase)
     .WaitFor(employeeDatabase)
@@ -2048,7 +2035,7 @@ What each call is responsible for:
 | `WithLifetime(ContainerLifetime.Persistent)` | Keeps the container running after `Ctrl+C`, which makes the next start fast              |
 | `WithPgAdmin()`                          | Adds a pgAdmin container that is already connected to the database, linked from the dashboard |
 | `AddDatabase("employeedb")`              | Creates the database in that container, the resource name is the connection string name     |
-| `AddProject<AbsenceManagement_Api>("api")` | Starts the API project as a resource named `api`                                          |
+| `AddDotnetProject("api", "<path>")`      | Builds and starts the API project as a resource named `api`, the path is relative to the AppHost's folder |
 | `WithReference(database)`                | Injects the connection string as `ConnectionStrings__<name>` into the API process            |
 | `WaitFor(database)`                      | Starts the API only after the database is up and healthy                                    |
 | `WithHttpHealthCheck("/health")`         | Marks the API as healthy only once that endpoint answers, which other resources can wait for |
@@ -3539,8 +3526,8 @@ builder.AddViteApp("admin", "../../frontend", "dev:admin")
     .WithExternalHttpEndpoints();
 ```
 
-This needs the `api` resource in a variable, so the `AddProject` call above becomes
-`var api = builder.AddProject<AbsenceManagement_Api>("api")`.
+This needs the `api` resource in a variable, so the `AddDotnetProject` call above becomes
+`var api = builder.AddDotnetProject("api", …)`.
 
 `WithPnpm()` is what makes Aspire use pnpm instead of its npm default, without it the AppHost would
 run `npm install` and quietly build a second, hoisted `node_modules` next to the pnpm one.

@@ -1,5 +1,3 @@
-using Projects;
-
 var builder = DistributedApplication.CreateBuilder(args);
 
 // PostgreSQL runs as a container. The data volume and the persistent lifetime keep the data
@@ -16,7 +14,10 @@ var postgres = builder.AddPostgres("postgres")
 var employeeDatabase = postgres.AddDatabase("employeedb");
 var absenceDatabase = postgres.AddDatabase("absencedb");
 
-var api = builder.AddProject<AbsenceManagement_Api>("api")
+// The API is named by its path, relative to this project's folder. Aspire builds it before it
+// starts it, which is step 1 of the frontend's start-up further down.
+var api = builder
+    .AddDotnetProject("api", "../../src/Hosts/AbsenceManagement.Api/AbsenceManagement.Api.csproj")
     .WithReference(employeeDatabase)
     .WithReference(absenceDatabase)
     .WaitFor(employeeDatabase)
