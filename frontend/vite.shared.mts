@@ -1,4 +1,5 @@
 import { resolve } from 'node:path';
+import { nxReadySignal } from '@nx/vite/plugins/nx-ready-signal.plugin';
 import react from '@vitejs/plugin-react';
 import type { UserConfig } from 'vitest/config';
 
@@ -41,7 +42,9 @@ export function createAppConfig({ name, root, defaultPort }: AppConfigOptions): 
       },
     },
     preview: { port, host: 'localhost' },
-    plugins: [react()],
+    // nxReadySignal tells Nx when the dev or preview server is listening, so a task that depends
+    // on a running server starts at the right moment instead of after a port check.
+    plugins: [react(), nxReadySignal()],
     build: { outDir: './dist', emptyOutDir: true },
     test: {
       name,

@@ -2227,7 +2227,7 @@ What the command writes:
 | `package.json`                        | Named `@frontend/source` — the npm scope is the name of the workspace folder. React 19, Vite 8, Vitest 4, TypeScript 6, Playwright and the generated ESLint setup |
 | `pnpm-workspace.yaml`                 | The `packages:` glob `apps/*`, plus `autoInstallPeers` and `allowBuilds`                           |
 | `tsconfig.base.json`, `tsconfig.json` | The shared compiler options, and the solution-style project references with one entry per project  |
-| `vitest.config.ts`                    | Collects the per-project Vitest configurations into one run                                        |
+| `vitest.config.mts`                   | Collects the per-project Vitest configurations into one run                                        |
 | `.editorconfig`, `eslint.config.mjs`, `.gitignore`, `README.md`, `.vscode/` | The workspace-wide files                                     |
 
 Everything from here on runs inside `frontend/`.
@@ -2500,7 +2500,7 @@ frontend/
 ├─ tsconfig.base.json                       compiler options shared by every project
 ├─ tsconfig.json                            project references, kept in step by `nx sync`
 ├─ vite.shared.mts                          the Vite setup both applications share
-├─ vitest.config.ts                         collects the per-project Vitest configurations
+├─ vitest.config.mts                        collects the per-project Vitest configurations
 └─ vitest.setup.ts                          the browser APIs jsdom does not implement
 ```
 
@@ -2571,6 +2571,12 @@ need happens once, in the `api-client` resource.
 incremental state can report success right after `pnpm gen:api` rewrote the generated types
 underneath it — a false pass on exactly the check that matters most here.
 
+That `tsc` is TypeScript 7.1, the native compiler, installed under the name `@typescript/native`.
+The name `typescript` is taken by `@typescript/typescript6`: the programmatic API of TypeScript 7.1
+is a new one under entry points of its own, and Nx 24.1 still imports the old one to read the
+`tsconfig` files. See
+[docs/COMMANDS.md](COMMANDS.md#update-frontend-packages) for how the two are kept apart.
+
 `lint` also runs Nx's module-boundary rule through the bridge configured in `.oxlintrc.json`; see
 [The Oxc toolchain](#the-oxc-toolchain).
 
@@ -2638,6 +2644,7 @@ into each app; replace both with a call to this:
 
 ```ts
 import { resolve } from 'node:path';
+import { nxReadySignal } from '@nx/vite/plugins/nx-ready-signal.plugin';
 import react from '@vitejs/plugin-react';
 // Vite's own UserConfig has no `test` key. Vitest 4 no longer augments it through a
 // /// <reference types='vitest' /> - it exports its own type instead.
@@ -2686,7 +2693,9 @@ export function createAppConfig({
       },
     },
     preview: { port, host: 'localhost' },
-    plugins: [react()],
+    // nxReadySignal tells Nx when the dev or preview server is listening, so a task that depends
+    // on a running server starts at the right moment instead of after a port check.
+    plugins: [react(), nxReadySignal()],
     build: { outDir: './dist', emptyOutDir: true },
     test: {
       name,
@@ -2701,8 +2710,10 @@ export function createAppConfig({
 }
 ```
 
-`plugins: [react()]` is the whole React setup. On Vite 8 `@vitejs/plugin-react` uses Oxc for the
-Fast Refresh transform, so there is no Babel in the dev server and none in the build.
+`react()` is the whole React setup. On Vite 8 `@vitejs/plugin-react` uses Oxc for the Fast Refresh
+transform, so there is no Babel in the dev server and none in the build. `nxReadySignal()` came
+with Nx 24 and changes nothing about the build: with it, `@nx/vite/plugin` infers
+`readyWhen: { signal: true }` for the `dev` and `preview` targets.
 
 **`vitest.setup.ts`** (root) — jsdom implements neither `matchMedia` nor `ResizeObserver`, and
 Mantine calls the first one while it mounts. The file stubs both, and `setupFiles` above loads it
@@ -2830,8 +2841,9 @@ The `react` plugin covers `eslint-plugin-react`, `eslint-plugin-react-hooks` and
 the hook rules that the ESLint setup of a generated Nx workspace provides are still there.
 
 Type-aware rules (`oxlint --type-aware`, plus the `oxlint-tsgolint` package) are **not** enabled.
-They run on `tsgo` and need TypeScript 7, while Nx 23 scaffolds TypeScript 6. Turn them on when the
-workspace can move; `pnpm typecheck` covers the same ground in the meantime.
+They run on `tsgo` and need TypeScript 7, which Nx 23 did not scaffold. The workspace compiles with
+TypeScript 7.1 by now, so they are a candidate; until they are turned on, `pnpm typecheck` covers
+the same ground.
 
 **`.oxfmtrc.json`**:
 

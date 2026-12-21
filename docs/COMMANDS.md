@@ -411,6 +411,42 @@ For a major update, change the request in `mise.toml`, run `mise install`, then 
 `frontend/`, and commit `mise.toml`, `mise.lock` and `pnpm-lock.yaml` together. `pnpm self-update`
 is not the way, which is also why `pnpm-workspace.yaml` turns off pnpm's update notice.
 
+## Update frontend packages
+
+From `frontend/`. Nx and everything Nx manages go first, through Nx's own migration, because it
+also rewrites configuration that a new version reads differently:
+
+```bash
+pnpm exec nx migrate latest                 # Updates package.json, writes migrations.json
+pnpm install --no-frozen-lockfile
+pnpm exec nx migrate --run-migrations       # Applies the migrations to the workspace
+```
+
+A migration that cannot finish by itself says so and leaves a prompt under `tools/ai-migrations/`
+describing the rest. Once all of them are applied, `migrations.json` and those prompts are deleted.
+Everything else follows:
+
+```bash
+pnpm outdated
+pnpm update --latest <package> …            # Name the packages, typescript is not among them
+pnpm check && pnpm test && pnpm build && pnpm e2e
+```
+
+TypeScript is installed twice, and both lines in `package.json` are aliases:
+
+| Name in `package.json` | Package                   | What it is                                           |
+| ---------------------- | ------------------------- | ---------------------------------------------------- |
+| `@typescript/native`   | `typescript` 7.1          | The compiler: `tsc`, which `pnpm typecheck` runs     |
+| `typescript`           | `@typescript/typescript6` | The TypeScript 6 API that Nx and other tools import  |
+
+TypeScript 7.1 does have a programmatic API, but a new one: it lives under entry points such as
+`typescript/sync` and `typescript/ast`, and `require('typescript')` itself returns nothing but the
+version. Nx 24.1 still calls the old API there, so with plain `typescript` 7.1 it cannot even build
+the project graph (`ts.readConfigFile is not a function`). The two lines become one again, plain
+`typescript` 7, when Nx lists TypeScript 7 in its `peerDependencies`; the 24.2 betas already use the
+new entry points. Until then the `typescript` line stays on the TypeScript 6 package, and a newer
+compiler is a change to the `@typescript/native` line.
+
 ## Troubleshooting
 
 | Symptom | Try |

@@ -108,6 +108,13 @@ dotnet ef migrations add <Migration> --project src/Contexts/<Name>/<Name>.Infras
   lists as `workspace:*`, and only what the `scope:`/`type:` tags allow (`pnpm lint`).
 - `packages/shared/api-client/src/generated/` is generated. Never edit it, run `dotnet build`
   then `pnpm gen:api`. It is checked in.
+- TypeScript is installed twice in `frontend/package.json`, both as aliases: `@typescript/native`
+  is TypeScript 7.1 and provides `tsc`, `typescript` is `@typescript/typescript6` and provides the
+  classic API that Nx 24.1 imports (7.1 has a different one). Do not point `typescript` at 7 until
+  Nx lists it in its `peerDependencies`: the project graph fails with `ts.readConfigFile is not a
+  function`.
+- Nx and the packages it manages are updated with `nx migrate`, see
+  [docs/COMMANDS.md](docs/COMMANDS.md#update-frontend-packages).
 - oxlint and oxfmt, not ESLint and Prettier. Nx's boundary rule runs through the experimental
   `@nx/oxlint` bridge.
 - No hardcoded user-facing text. Keys live in `packages/shared/i18n`, `en.ts` is the reference
